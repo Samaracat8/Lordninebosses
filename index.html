@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>LORDNINE</title>
+  <script src="https://unpkg.com/@supabase/supabase-js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background:#111; color:#eee; }
+    .boss { display:flex; align-items:center; margin:5px; padding:10px; background:#222; border-radius:8px; }
+    input, select, button { margin-left:8px; }
+  </style>
+</head>
+<body>
+  <h1>🐉 LORDNINE – Boss Timers</h1>
+  <div id="boss-list"></div>
+
+  <script>
+    // 1. Connect to Supabase
+    const SUPABASE_URL = "YOUR_PROJECT_URL";  
+    const SUPABASE_KEY = "YOUR_ANON_PUBLIC_KEY";  
+    const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const bossList = document.getElementById("boss-list");
+
+    // 2. Load bosses from DB
+    async function loadBosses() {
+      const { data, error } = await supabase.from("bosses").select("*").order("id");
+      bossList.innerHTML = "";
+      data.forEach(boss => renderBoss(boss));
+    }
+
+    // 3. Render boss UI
+    function renderBoss(boss) {
+      const div = document.createElement("div");
+      div.className = "boss";
+      div.innerHTML = `
+        <input type="text" value="${boss.name}" onchange="updateName(${boss.id}, this.value)">
+        <input type="datetime-local" value="${boss.respawn_time ? boss.respawn_time.replace('Z','') : ''}" onchange="updateTime(${boss.id}, this.value)">
+        <button onclick="resetTimer(${boss.id})">Reset</button>
+        <button onclick="stopTimer(${boss.id})">Stop</button>
+      `;
+      bossList.appendChild(div);
+    }
+
+    // 4. Update functions
+    async function updateName(id, name) {
+      await supabase.from("bosses").update({ name }).eq("id", id);
+    }
+    async function updateTime(id, respawn_time) {
+      await supabase.from("bosses").update({ respawn_time }).eq("id", id);
+    }
+    async function resetTimer(id) {
+      const now = new Date().toISOString();
+      await supabase.from("bosses").update({ respawn_time: now }).eq("id", id);
+    }
+    async function stopTimer(id) {
+      await supabase.from("bosses").update({ status: "stopped" }).eq("id", id);
+    }
+
+    // 5. Subscribe to realtime changes
+    supabase
+      .channel("bosses-changes")
+      .on("postgres_changes", { event: "*", schema: "public", table: "bosses" }, payload => {
+        console.log("Change received:", payload);
+        loadBosses(); // reload on updates
+      })
+      .subscribe();
+
+    // Load at startup
+    loadBosses();
+  </script>
+</body>
+</html>
